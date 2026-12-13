@@ -1,0 +1,116 @@
+name: Train Tia AI 1B
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_training:
+        description: "Run training on the configured self-hosted GPU runner"
+        type: boolean
+        required: true
+        default: false
+      steps:
+        description: "Final target optimizer steps for this run"
+        type: number
+        required: true
+        default: 1000
+      resume:
+        description: "Resume from the persistent latest.pt checkpoint"
+        type: boolean
+        required: true
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tia-ai-1b-training
+  cancel-in-progress: false
+
+jobs:
+  verify-model-size:
+    name: Verify the 1B architecture
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Count parameters without allocating the model
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          cfg = json.loads(Path("configs/1b.json").read_text(encoding="utf-8"))
+          d = cfg["n_embd"]
+          layers = cfg["n_layer"]
+          params = layers * (12 * d * d + 9 * d) + (cfg["vocab_size"] + cfg["block_size"] + 2) * d
+          print(f"TiaGPT-1B parameters: {params:,}")
+          print(f"FP32 AdamW memory floor: {params * 16 / 1024**3:.2f} GiB")
+          assert params >= 1_000_000_000
+          assert d % cfg["n_head"] == 0
+          PY
+
+  train:
+    name: Train on a self-hosted CUDA GPU
+    needs: verify-model-size
+    if: inputs.run_training
+    runs-on: [self-hosted, linux, x64, tia-ai-24gb-gpu]
+    timeout-minutes: 360
+    env:
+      TIA_AI_CORPUS_PATH: /srv/tia-ai/data/processed/corpus.bin
+      TIA_AI_OUTPUT_DIR: /srv/tia-ai/checkpoints
+      TIA_AI_TRAIN_STEPS: ${{ inputs.steps }}
+      TIA_AI_RESUME: ${{ inputs.resume }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Verify GPU, BF16 and corpus
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import os
+          import torch
+
+          if not torch.cuda.is_available():
+              raise SystemExit("CUDA is unavailable on this self-hosted runner.")
+          props = torch.cuda.get_device_properties(0)
+          vram_gib = props.total_memory / 1024**3
+          print(f"GPU: {props.name}; VRAM: {vram_gib:.1f} GiB")
+          if vram_gib < 24:
+              raise SystemExit("TiaGPT-1B needs at least 24 GiB VRAM for this setup.")
+          if not torch.cuda.is_bf16_supported():
+              raise SystemExit("This workflow requires a BF16-capable CUDA GPU.")
+          corpus = Path(os.environ["TIA_AI_CORPUS_PATH"])
+          if not corpus.is_file() or corpus.stat().st_size == 0:
+              raise SystemExit(f"Prepared token corpus is missing: {corpus}")
+          print(f"Corpus size: {corpus.stat().st_size / 1024**3:.2f} GiB")
+          PY
+
+      - name: Install Tia AI without replacing the runner's CUDA PyTorch
+        run: python -m pip install -e . --no-deps
+
+      - name: Count model parameters
+        run: python -m tia_ai.language_model.parameter_count --config configs/1b.json
+
+      - name: Train or resume
+        shell: bash
+        run: |
+          mkdir -p "$TIA_AI_OUTPUT_DIR"
+          RESUME_FLAG=""
+          if [[ "$TIA_AI_RESUME" == "true" && -f "$TIA_AI_OUTPUT_DIR/latest.pt" ]]; then
+            RESUME_FLAG="--resume"
+          fi
+          python -m tia_ai.language_model.train \
+            --data "$TIA_AI_CORPUS_PATH" \
+            --config configs/1b.json \
+            --output-dir "$TIA_AI_OUTPUT_DIR" \
+            --steps "$TIA_AI_TRAIN_STEPS" \
+            --batch-size 1 \
+            --sequence-length 512 \
+            --gradient-accumulation-steps 16 \
+            --gradient-checkpointing \
+            --precision bf16 \
+            --device cuda \
+            --learning-rate 0.00015 \
+            --eval-interval 50 \
+            --log-interval 10 \
+            $RESUME_FLAG
