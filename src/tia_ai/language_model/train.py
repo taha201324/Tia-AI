@@ -59,14 +59,15 @@ def check_large_model_hardware(
             "practical training target."
         )
     total_vram = torch.cuda.get_device_properties(device).total_memory
-    minimum_vram = 24 * 1024**3
-    if total_vram < minimum_vram:
+    supports_bf16 = torch.cuda.is_bf16_supported()
+    minimum_gib = 24 if (precision == "bf16" or (precision == "auto" and supports_bf16)) else 32
+    if total_vram < minimum_gib * 1024**3:
         available_gib = total_vram / 1024**3
         raise RuntimeError(
-            f"The ~1B model needs at least 24 GiB VRAM for this training setup; "
+            f"The ~1B model needs at least {minimum_gib} GiB VRAM for this precision; "
             f"detected {available_gib:.1f} GiB."
         )
-    if precision == "bf16" and not torch.cuda.is_bf16_supported():
+    if precision == "bf16" and not supports_bf16:
         raise RuntimeError("The selected GPU does not support BF16; use another GPU or FP32.")
 
 
@@ -139,6 +140,10 @@ def train(args: argparse.Namespace) -> Path:
         if "optimizer_state" in payload:
             optimizer.load_state_dict(payload["optimizer_state"])
         start_step = int(payload.get("step", 0))
+        if start_step >= args.steps:
+            raise ValueError(
+                f"Checkpoint is already at step {start_step}; choose a larger --steps target."
+            )
         print(f"Resuming from step {start_step}")
 
     model.train()
