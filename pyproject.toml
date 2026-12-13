@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tia-ai"
-version = "0.1.0"
-description = "A Persian-first, self-hostable AI workspace for the Tia ecosystem."
+version = "0.2.0"
+description = "A Persian-first from-scratch language model and local AI API."
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Tia AI contributors" }]
@@ -13,17 +13,26 @@ dependencies = [
   "fastapi>=0.115,<1.0",
   "pydantic-settings>=2.6,<3.0",
   "uvicorn[standard]>=0.30,<1.0",
+  "numpy>=1.24",
+  "torch>=2.1",
 ]
 
 [project.optional-dependencies]
 dev = [
   "httpx>=0.27,<1.0",
-  "pytest>=8.0,<9.0",
+  "pytest>=8.0",
   "ruff>=0.9,<1.0",
 ]
 
+[project.scripts]
+tia-prepare = "tia_ai.language_model.prepare_data:main"
+tia-train = "tia_ai.language_model.train:main"
+tia-generate = "tia_ai.language_model.generate:main"
+tia-chat = "tia_ai.language_model.chat:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["tia_ai*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -35,8 +44,4 @@ target-version = "py311"
 src = ["src"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
-
-[tool.ruff.format]
-quote-style = "double"
-indent-style = "space"
+select = ["E4", "E7", "E9", "F"]
