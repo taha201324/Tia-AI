@@ -1,100 +1,148 @@
-<p align="center">
-  <img src="assets/tia-ai-banner.svg" alt="Tia AI - a Persian-first AI workspace" width="100%" />
-</p>
+<div align="center">
+  <img src="assets/tia-ai-banner.svg" alt="Tia AI" width="100%" />
+  <h1>Tia AI</h1>
+  <p><strong>A Persian-first language model built and trained from random initialization.</strong></p>
+  <p>Python · PyTorch · Decoder-only Transformer · FastAPI</p>
+</div>
 
-<h1 align="center">Tia AI</h1>
+Tia AI is the model project for the Tia ecosystem. Its core is a small, inspectable GPT-style model whose parameters are initialized randomly and learned from the corpus you supply. **It does not wrap Ollama, download a pretrained model, or reuse third-party model weights.**
 
-<p align="center">
-  <strong>A Persian-first, self-hostable AI workspace for the Tia ecosystem.</strong>
-</p>
+> **Reality check:** this is a working from-scratch research baseline, not a ChatGPT-level model. Good language ability requires a large, diverse, legally usable corpus and substantial training. The included sample corpus only demonstrates the pipeline.
 
-<p align="center">
-  <a href="https://github.com/taha201324/tia-ai/actions/workflows/ci.yml"><img src="https://github.com/taha201324/tia-ai/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python 3.11+" />
-  <img src="https://img.shields.io/badge/Status-foundation-7B5CFF" alt="Foundation" />
-</p>
+## Implemented
 
-Tia AI is the AI foundation of the Tia ecosystem. The project is designed around Persian-first conversations, modular model providers, self-hosting, and a backend that can grow without depending on paid managed services.
+- Decoder-only Transformer with causal multi-head self-attention and tied token embeddings.
+- Deterministic UTF-8 byte tokenizer, compatible with Persian, English, punctuation and emoji.
+- Streaming corpus preparation to a memory-mapped token file.
+- Training from random initialization with AdamW, gradient clipping and validation loss.
+- Atomic checkpoints with optimizer state and training-resume support.
+- Text generation and interactive terminal chat.
+- FastAPI endpoint backed by a locally trained checkpoint.
+- Unit tests and GitHub Actions CI.
 
-> **Project status:** this repository currently contains the initial API foundation and development workflow. A production LLM provider, authentication, conversation storage, retrieval, and frontend integration have **not** been implemented yet.
+## Architecture
 
-## Goals
+```text
+UTF-8 text -> byte tokenizer -> token + position embeddings
+           -> causal Transformer blocks -> language-model head
+           -> next-byte prediction
+```
 
-- Persian-first assistant experience, with multilingual support where appropriate.
-- Provider-independent architecture so local and compatible model servers can be added without coupling the API to one vendor.
-- Self-hosting as the default deployment direction.
-- Clear separation between API, model providers, conversation storage, retrieval, and integrations.
-- Tests and automated checks before changes are merged.
-- No secrets, private user data, or model credentials committed to the repository.
+| Configuration | Layers | Heads | Width | Context | Approx. parameters |
+|---|---:|---:|---:|---:|---:|
+| tiny | 4 | 4 | 128 | 128 | 840,832 |
+| base | 6 | 6 | 192 | 256 | about 2.7M |
 
-## Current foundation
+Byte tokenization avoids a downloaded vocabulary but creates longer sequences than subword tokenizers. Start with **tiny** on CPU; **base** needs more memory and time.
 
-- FastAPI application with a health endpoint.
-- Environment-based settings.
-- Pytest test scaffold.
-- Ruff linting and formatting checks.
-- GitHub Actions CI for Python 3.11, 3.12, and 3.13.
-- Issue and pull-request templates, contribution guidance, and security reporting instructions.
+## Requirements
 
-## Quick start
+- Python 3.11+
+- PyTorch 2.1+
+- NumPy 1.24+
+- FastAPI and Uvicorn for the local HTTP API
 
-### Windows PowerShell
+## Install (Windows PowerShell)
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -e ".[dev]"
-Copy-Item .env.example .env
+python -m pip install -e ".[dev]"
+```
+
+## 1. Prepare training data
+
+Place UTF-8 text files with .txt, .md, .csv, or .json extensions in data/raw/. The folder is git-ignored to avoid accidentally publishing a private corpus.
+
+```powershell
+python -m tia_ai.language_model.prepare_data --source data/raw --output data/processed/corpus.bin
+```
+
+To try the pipeline with the tiny sample corpus:
+
+```powershell
+python -m tia_ai.language_model.prepare_data --source examples --output data/processed/corpus.bin
+```
+
+Only train on content you have permission to use. Remove private information and secrets before preparing data. Do not commit datasets or checkpoints to GitHub.
+
+## 2. Train the model from zero
+
+```powershell
+python -m tia_ai.language_model.train --steps 1000 --batch-size 8 --sequence-length 128 --device auto
+```
+
+The first run initializes all trainable model weights randomly. The checkpoint is saved to checkpoints/latest.pt.
+
+For a quick pipeline smoke test:
+
+```powershell
+python -m tia_ai.language_model.train --steps 5 --batch-size 2 --sequence-length 32 --eval-interval 5 --log-interval 1
+```
+
+Resume training to a final target step:
+
+```powershell
+python -m tia_ai.language_model.train --steps 2000 --resume
+```
+
+Choose the larger architecture with --config configs/base.json. The steps argument is the final target step, not an additional number of steps. A tiny corpus will produce weak, repetitive output; use a larger quality corpus for meaningful experiments.
+
+## 3. Generate text or chat
+
+```powershell
+python -m tia_ai.language_model.generate --prompt "سلام، من تیا هستم" --max-new-tokens 120
+python -m tia_ai.language_model.chat
+```
+
+## 4. Run the HTTP API
+
+After training creates checkpoints/latest.pt:
+
+```powershell
 uvicorn tia_ai.main:app --reload
 ```
 
-### Linux / macOS
+Open http://127.0.0.1:8000/docs. The generation endpoint is POST /api/generate:
 
-```bash
-python3.11 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -e '.[dev]'
-cp .env.example .env
-uvicorn tia_ai.main:app --reload
+```json
+{
+  "prompt": "سلام، هوش مصنوعی چیست؟",
+  "max_new_tokens": 120,
+  "temperature": 0.8,
+  "top_k": 40
+}
 ```
 
-Open `http://127.0.0.1:8000/docs` for the interactive API documentation.
+Before a checkpoint exists, the endpoint deliberately returns HTTP 503 rather than pretending to generate an AI answer. Configure TIA_AI_CHECKPOINT and TIA_AI_MODEL_DEVICE through environment variables when needed. Keep this development API bound to localhost until authentication and rate limiting are added.
 
-## API
+## Tests
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| `GET` | `/health` | Liveness check |
-| `GET` | `/` | Service identity and documentation link |
-
-No chat endpoint is exposed yet. It will be added together with a real provider adapter and tests, rather than returning demo text that could be mistaken for an AI response.
-
-## Configuration
-
-Copy `.env.example` to `.env`. Settings use the `TIA_AI_` prefix. Do not commit `.env`; it is ignored by Git.
-
-## Planned architecture
-
-See [Architecture](docs/architecture.md) for the intended boundaries and roadmap. The first provider integration should target a local or self-hosted OpenAI-compatible endpoint, with credentials supplied only through environment variables.
-
-## Development checks
-
-```bash
+```powershell
+python -m pytest -q
 ruff check .
-ruff format --check .
-pytest
 ```
 
-## Contributing
+## Current limitations and roadmap
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or pull request. Keep changes focused, include tests where behavior changes, and document any security or configuration implications.
+This version implements the model, training loop, checkpointing, generation, and a local API. It does not yet include instruction tuning, RAG, web search, image understanding, a browser UI, multi-user authentication, or production deployment hardening.
 
-## Security
+- [x] Randomly initialized decoder-only Transformer
+- [x] Persian-compatible byte tokenizer
+- [x] Streaming data preparation
+- [x] Training, validation, checkpoints and resume
+- [x] Generation and terminal chat
+- [x] Local HTTP generation API
+- [x] Unit tests and CI
+- [ ] Larger licensed Persian corpus and evaluation benchmarks
+- [ ] Instruction tuning
+- [ ] Retrieval-augmented generation
+- [ ] Web chat interface and Tia app integration
+- [ ] Authentication, rate limiting and production hardening
 
-Never commit API keys, access tokens, database passwords, session cookies, `.env` files, or real user conversations. See [SECURITY.md](SECURITY.md) for reporting instructions.
+See docs/DESIGN.md, CONTRIBUTING.md and SECURITY.md.
 
 ## License
 
-No open-source license has been selected yet. Until a license is added, standard copyright applies and reuse is not automatically granted.
+MIT. See LICENSE.
