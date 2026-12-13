@@ -28,3 +28,13 @@ def test_empty_source_fails(tmp_path):
     source.mkdir()
     with pytest.raises(FileNotFoundError):
         prepare(source, tmp_path / "out.bin")
+
+
+def test_readme_is_not_added_to_training_data(tmp_path):
+    source = tmp_path / "raw"
+    source.mkdir()
+    (source / "README.md").write_text(
+        "This is folder guidance, not a training document.", encoding="utf-8"
+    )
+    with pytest.raises(FileNotFoundError):
+        prepare(source, tmp_path / "tokens.bin")
