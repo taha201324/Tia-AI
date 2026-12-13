@@ -45,9 +45,10 @@ Byte tokenization avoids a downloaded vocabulary but creates longer sequences th
 ## Install (Windows PowerShell)
 
 ```powershell
-py -3.11 -m venv .venv
+py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 python -m pip install -e ".[dev]"
 ```
 
