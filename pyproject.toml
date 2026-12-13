@@ -9,7 +9,8 @@ description = "A Persian-first from-scratch language model and local AI API."
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Tia AI contributors" }]
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
   "fastapi>=0.115,<1.0",
   "pydantic-settings>=2.6,<3.0",
