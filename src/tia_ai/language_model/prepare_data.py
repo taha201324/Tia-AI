@@ -20,7 +20,10 @@ def prepare(
     files = sorted(
         path
         for path in source_dir.rglob("*")
-        if path.is_file() and path.suffix.lower() in extensions
+        if path.is_file()
+        and path.name.lower() != "readme.md"
+        and not path.name.startswith(".")
+        and path.suffix.lower() in extensions
     )
     files = [path for path in files if path.resolve() != output_file.resolve()]
     if not files:
