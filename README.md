@@ -32,6 +32,7 @@ UTF-8 text -> byte tokenizer -> token + position embeddings
 |---|---:|---:|---:|---:|---:|
 | tiny | 4 | 4 | 128 | 128 | 840,832 |
 | base | 6 | 6 | 192 | 256 | about 2.7M |
+| 1b | 26 | 28 | 1792 | 512 | 1,003,718,912 |
 
 Byte tokenization avoids a downloaded vocabulary but creates longer sequences than subword tokenizers. Start with **tiny** on CPU; **base** needs more memory and time.
 
@@ -89,6 +90,14 @@ python -m tia_ai.language_model.train --steps 2000 --resume
 ```
 
 Choose the larger architecture with --config configs/base.json. The steps argument is the final target step, not an additional number of steps. A tiny corpus will produce weak, repetitive output; use a larger quality corpus for meaningful experiments.
+
+## 3. Train the 1B configuration through GitHub Actions
+
+The repository includes `configs/1b.json` and a manual workflow at **Actions → Train Tia AI 1B**. It verifies the architecture size without allocating the model on the hosted runner.
+
+Actual training is deliberately gated behind a self-hosted CUDA runner labelled `tia-ai-24gb-gpu`. Standard GitHub-hosted runners and GitHub's documented 16 GB Tesla T4 GPU runner do not have enough memory for this 1B AdamW training setup. The training workflow requires at least 24 GiB VRAM, BF16 support and a prepared corpus at `/srv/tia-ai/data/processed/corpus.bin`; 48 GiB+ VRAM is recommended. The default `run_training` input is false.
+
+See [docs/training-1b.md](docs/training-1b.md) for the hardware estimate, runner setup, dataset preparation and checkpoint location. The workflow does not commit multi-gigabyte weights to Git.
 
 ## 3. Generate text or chat
 
