@@ -39,3 +39,14 @@ def test_checkpoint_round_trip(tmp_path):
     assert payload["step"] == 7
     for name, value in model.state_dict().items():
         assert torch.equal(value, restored.state_dict()[name])
+
+
+
+def test_activation_checkpointing_forward_and_backward():
+    model = TiaGPT(small_config())
+    model.gradient_checkpointing = True
+    inputs = torch.randint(0, 259, (2, 16))
+    _, loss = model(inputs, inputs)
+    assert loss is not None
+    loss.backward()
+    assert model.token_embedding.weight.grad is not None
