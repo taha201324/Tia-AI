@@ -1,0 +1,1 @@
+Place UTF-8 text files here before preparing a corpus. Supported extensions by default: .txt, .md, .csv, and .json. Do not commit private, copyrighted, or sensitive text unless you have permission to use it for training.
