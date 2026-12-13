@@ -1,56 +1,42 @@
 # Architecture
 
-Tia AI is intended to be a self-hostable, Persian-first assistant backend. The initial commit deliberately keeps the runtime small: it exposes service metadata and a health check, but no model calls or persistence yet.
+Tia AI contains a decoder-only Transformer language model initialized from random weights, a local training pipeline, and a FastAPI generation endpoint.
 
-## Target boundaries
+## Runtime overview
 
 ```text
-Clients (Tia app / web)
+Tia app / local client
         |
         v
-HTTP API + authentication + request validation
+FastAPI: POST /api/generate
         |
         v
-Conversation / orchestration service
-        |             |              |
-        v             v              v
-Model adapters   Retrieval       Conversation store
+ModelRuntime (lazy checkpoint loading + request lock)
         |
         v
-Local or self-hosted model endpoints
+TiaGPT decoder-only Transformer
+        ^
+        |
+Local checkpoint produced by the training pipeline
+        ^
+        |
+UTF-8 corpus -> byte tokenizer -> next-token training
 ```
 
-### API layer
+## Language model
 
-Owns request validation, authentication, rate limiting, and stable response schemas. Authentication and rate limiting must be implemented before exposing the service publicly.
+The model uses token and position embeddings, pre-normalized causal Transformer blocks, multi-head self-attention, GELU feed-forward layers, a final layer normalization, and a tied output embedding. The default tiny configuration has 4 layers, 4 attention heads, width 128, context length 128, and 840,832 trainable parameters.
 
-### Model adapters
+The byte tokenizer reserves IDs 0, 1, and 2 for PAD, BOS, and EOS. UTF-8 byte values map to IDs 3 through 258. No pretrained tokenizer or weights are loaded.
 
-Keep provider-specific request and response handling behind a small interface. Prefer local or self-hosted endpoints first. Provider credentials belong in environment variables or a secret manager, never in source control.
+## Training
 
-### Conversation storage
+The corpus preparation tool streams UTF-8 text files into a memory-mapped uint16 token file. Training predicts the next token using cross entropy and AdamW, applies gradient clipping, evaluates on a held-out tail split, and writes atomic checkpoints containing model and optimizer state.
 
-Persist conversations only after defining ownership, deletion, retention, and access-control rules. Never log message bodies or credentials by default.
+## API
 
-### Retrieval
+The API loads checkpoints/latest.pt lazily on the first generation request. Set TIA_AI_CHECKPOINT and TIA_AI_MODEL_DEVICE to override the default location and device. Until a trained checkpoint exists, POST /api/generate returns HTTP 503.
 
-Add retrieval as an optional component. Documents should be isolated by user or workspace, and retrieval results must not bypass access checks.
+## Safety and deployment
 
-## Suggested implementation sequence
-
-1. Define versioned chat request and response schemas.
-2. Add a provider interface and a local OpenAI-compatible provider adapter.
-3. Add provider timeouts, cancellation, bounded retries, and safe error mapping.
-4. Add authentication and per-user authorization before public deployment.
-5. Add PostgreSQL conversation persistence and migrations.
-6. Add optional retrieval with strict tenant isolation.
-7. Integrate the Tia Flutter and web clients.
-
-## Security baseline
-
-- Keep the service private until authentication and rate limiting exist.
-- Validate input size and allowed model identifiers.
-- Do not expose upstream provider keys to clients.
-- Redact credentials and personal data from logs.
-- Apply per-user authorization to conversations, files, and retrieval sources.
-- Set explicit request, connection, and model timeouts.
+This is a local development API. Do not expose it publicly until authentication, rate limiting, request quotas, audit-safe logging, and per-user authorization are implemented. Keep corpora, checkpoints, and credentials out of Git.
