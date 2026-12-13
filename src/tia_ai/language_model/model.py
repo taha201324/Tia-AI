@@ -71,6 +71,8 @@ class TiaGPT(nn.Module):
         self.position_embedding = nn.Embedding(config.block_size, config.n_embd)
         self.embedding_dropout = nn.Dropout(config.dropout)
         self.blocks = nn.Sequential(*(TransformerBlock(config) for _ in range(config.n_layer)))
+        # Recompute block internals during backward to trade extra compute for lower VRAM.
+        self.gradient_checkpointing = False
         self.final_norm = nn.LayerNorm(config.n_embd)
         self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias=False)
         self.lm_head.weight = self.token_embedding.weight
@@ -97,7 +99,14 @@ class TiaGPT(nn.Module):
         x = self.embedding_dropout(
             self.token_embedding(input_ids) + self.position_embedding(positions)
         )
-        x = self.final_norm(self.blocks(x))
+        if self.gradient_checkpointing and self.training and torch.is_grad_enabled():
+            from torch.utils.checkpoint import checkpoint
+
+            for block in self.blocks:
+                x = checkpoint(block, x, use_reentrant=False)
+        else:
+            x = self.blocks(x)
+        x = self.final_norm(x)
         logits = self.lm_head(x)
         loss = None
         if targets is not None:
