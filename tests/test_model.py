@@ -19,7 +19,7 @@ def test_forward_and_loss():
 def test_generate_extends_sequence():
     model = TiaGPT(small_config())
     inputs = torch.tensor([[1, 10, 11]])
-    output = model.generate(inputs, max_new_tokens=4, top_k=5)
+    output = model.generate(inputs, max_new_tokens=4, top_k=5, eos_id=258)
     assert output.shape == (1, 7)
 
 
