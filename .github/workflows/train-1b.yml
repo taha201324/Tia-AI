@@ -1,6 +1,10 @@
 name: Train Tia AI 1B
 
 on:
+  push:
+    paths:
+      - "configs/1b.json"
+      - ".github/workflows/train-1b.yml"
   workflow_dispatch:
     inputs:
       run_training:
@@ -52,7 +56,7 @@ jobs:
   train:
     name: Train on a self-hosted CUDA GPU
     needs: verify-model-size
-    if: inputs.run_training
+    if: github.event_name == 'workflow_dispatch' && inputs.run_training == true
     runs-on: [self-hosted, linux, x64, tia-ai-24gb-gpu]
     timeout-minutes: 360
     env:
