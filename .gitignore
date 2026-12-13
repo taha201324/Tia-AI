@@ -21,6 +21,17 @@ build/
 dist/
 *.egg-info/
 
+# Local corpus and checkpoints
+/data/raw/*
+!/data/raw/README.md
+/data/processed/*
+!/data/processed/.gitkeep
+/checkpoints/*
+!/checkpoints/.gitkeep
+*.pt
+*.pth
+*.bin
+
 # Editors and operating systems
 .vscode/
 .idea/
