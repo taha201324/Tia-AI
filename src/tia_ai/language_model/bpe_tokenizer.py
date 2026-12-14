@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 from typing import Iterator
@@ -10,6 +11,11 @@ from typing import Iterator
 from tokenizers import Tokenizer, decoders, models, normalizers, pre_tokenizers, trainers
 
 SPECIAL_TOKENS = ["<|pad|>", "<|bos|>", "<|eos|>", "<|unk|>"]
+
+
+def is_validation_document(text: str) -> bool:
+    digest = hashlib.blake2b(text.encode("utf-8"), digest_size=2).digest()
+    return int.from_bytes(digest, "little") % 100 < 2
 
 
 def iter_text(path: Path) -> Iterator[str]:
@@ -20,7 +26,7 @@ def iter_text(path: Path) -> Iterator[str]:
             except json.JSONDecodeError:
                 continue
             text = row.get("text", "")
-            if isinstance(text, str) and text.strip():
+            if isinstance(text, str) and text.strip() and not is_validation_document(text):
                 yield text
 
 
