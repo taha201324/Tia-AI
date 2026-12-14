@@ -25,6 +25,12 @@ dev = [
   "pytest>=8.0",
   "ruff>=0.9,<1.0",
 ]
+bpe = [
+  "tokenizers>=0.21,<1.0",
+]
+data = [
+  "datasets>=3.0,<5.0",
+]
 
 [project.scripts]
 tia-prepare = "tia_ai.language_model.prepare_data:main"
