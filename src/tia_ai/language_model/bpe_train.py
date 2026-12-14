@@ -222,15 +222,16 @@ def train(args: argparse.Namespace) -> None:
             val_loss = evaluate(model, corpus, args, device, amp_dtype)
             print(f"validation loss: {val_loss:.4f}", flush=True)
 
-            save_checkpoint(
-                latest_path, model, optimizer, scaler, step, best_val_loss, tokenizer_sha
-            )
             if val_loss < best_val_loss:
                 best_val_loss = val_loss
                 save_checkpoint(
                     best_path, model, optimizer, scaler, step, best_val_loss, tokenizer_sha
                 )
                 print(f"NEW BEST checkpoint | step {step}", flush=True)
+
+            save_checkpoint(
+                latest_path, model, optimizer, scaler, step, best_val_loss, tokenizer_sha
+            )
 
     save_checkpoint(
         latest_path, model, optimizer, scaler, args.steps, best_val_loss, tokenizer_sha
