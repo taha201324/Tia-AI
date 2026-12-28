@@ -1,10 +1,13 @@
 """FastAPI application entry point."""
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
 from tia_ai import __version__
 from tia_ai.config import get_settings
+from tia_ai.routes.bpe_generation import router as bpe_generation_router
 from tia_ai.routes.generation import router as generation_router
+from tia_ai.routes.tools import router as tools_router
+from tia_ai.security import require_api_key
 
 settings = get_settings()
 app = FastAPI(
@@ -14,7 +17,10 @@ app = FastAPI(
     docs_url="/docs" if settings.environment != "production" else None,
     redoc_url=None,
 )
-app.include_router(generation_router)
+protected_dependencies = [Depends(require_api_key)]
+app.include_router(generation_router, dependencies=protected_dependencies)
+app.include_router(bpe_generation_router, dependencies=protected_dependencies)
+app.include_router(tools_router, dependencies=protected_dependencies)
 
 
 @app.get("/", tags=["system"])
