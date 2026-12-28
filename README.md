@@ -134,9 +134,13 @@ python -m pytest -q
 ruff check .
 ```
 
+## API and agent integrations
+
+The optional API layer can serve the Persian BPE checkpoint directly and expose web search and voice tools through configured providers. See [docs/agent-tools.md](docs/agent-tools.md) and [skills/tia-ai/SKILL.md](skills/tia-ai/SKILL.md) for setup and agent usage. The BPE endpoint requires the matching checkpoint and tokenizer; it does not silently fall back to another model. External search and speech providers require their own server-side credentials.
+
 ## Current limitations and roadmap
 
-This version implements the model, training loop, checkpointing, generation, and a local API. It does not yet include instruction tuning, RAG, web search, image understanding, a browser UI, multi-user authentication, or production deployment hardening.
+This version implements the model, training loop, checkpointing, generation, and a local API. Optional BPE inference, web search, and voice routes are available when configured. It does not yet include instruction tuning, RAG, image understanding, a browser UI, multi-user accounts, or full production deployment hardening.
 
 - [x] Randomly initialized decoder-only Transformer
 - [x] Persian-compatible byte tokenizer
